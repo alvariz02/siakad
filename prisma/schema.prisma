@@ -1,0 +1,369 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model TahunAkademik {
+  id               Int                @id @default(autoincrement())
+  kode             String             @unique @db.VarChar(20)
+  semester         String             @db.VarChar(10) // 'Ganjil' | 'Genap'
+  semester_ke      Int
+  tgl_mulai        DateTime?          @db.Date
+  tgl_selesai      DateTime?          @db.Date
+  mahasiswas       Mahasiswa[]
+  kelasPerkuliahan KelasPerkuliahan[]
+  slipKeuangans    SlipKeuangan[]
+  krses            Krs[]
+  khses            Khs[]
+  slipAkademiks    SlipAkademik[]
+  jadwalRegistrasi JadwalRegistrasi[]
+
+  @@map("tahun_akademik")
+}
+
+model Fakultas {
+  id                Int                 @id @default(autoincrement())
+  kode              String              @unique @db.VarChar(10)
+  nama              String              @db.VarChar(100)
+  prodis            Prodi[]
+  jabatanStruktural JabatanStruktural[]
+
+  @@map("fakultas")
+}
+
+model Prodi {
+  id                Int                 @id @default(autoincrement())
+  kode              String              @unique @db.VarChar(10)
+  nama              String              @db.VarChar(100)
+  fakultas_id       Int
+  fakultas          Fakultas            @relation(fields: [fakultas_id], references: [id])
+  mahasiswas        Mahasiswa[]
+  stafProdis        StafProdi[]
+  jabatanStruktural JabatanStruktural[]
+  mataKuliahs       MataKuliah[]
+  kurikulums        Kurikulum[]
+
+  @@map("prodi")
+}
+
+model Pengguna {
+  id                 Int                @id @default(autoincrement())
+  username           String             @unique @db.VarChar(50)
+  password_hash      String             @db.VarChar(255)
+  email              String?            @db.VarChar(100)
+  peran              String             @db.VarChar(20) // 'mahasiswa','dosen','staf_prodi','keuangan','akademik','admin'
+  status             Boolean?           @default(true)
+  created_at         DateTime?          @default(now()) @db.Timestamptz()
+  dosen              Dosen?
+  mahasiswa          Mahasiswa?
+  staf_prodi         StafProdi?
+  staf_keuangan      StafKeuangan?
+  staf_akademik      StafAkademik?
+  mataKuliahCreated  MataKuliah[]       @relation("MkCreatedBy")
+  mataKuliahUpdated  MataKuliah[]       @relation("MkUpdatedBy")
+  jadwalRegsModified JadwalRegistrasi[]
+
+  @@map("pengguna")
+}
+
+model Dosen {
+  user_id           Int                 @id
+  nidn              String?             @unique @db.VarChar(20)
+  nama              String              @db.VarChar(100)
+  gelar             String?             @db.VarChar(50)
+  pengguna          Pengguna            @relation(fields: [user_id], references: [id])
+  mahasiswas        Mahasiswa[]
+  jabatanStruktural JabatanStruktural[]
+  kelasPerkuliahan  KelasPerkuliahan[]
+  khses             Khs[]               @relation("Dekan")
+
+  @@map("dosen")
+}
+
+model Mahasiswa {
+  user_id           Int            @id
+  npm               String         @unique @db.VarChar(15)
+  nama              String         @db.VarChar(100)
+  prodi_id          Int
+  angkatan          Int? // YEAR in MySQL, Int in Prisma Postgres
+  semester_aktif_id Int?
+  dosen_pa_id       Int?
+  pengguna          Pengguna       @relation(fields: [user_id], references: [id])
+  prodi             Prodi          @relation(fields: [prodi_id], references: [id])
+  tahunAkademik     TahunAkademik? @relation(fields: [semester_aktif_id], references: [id])
+  dosenPa           Dosen?         @relation(fields: [dosen_pa_id], references: [user_id])
+  slipKeuangans     SlipKeuangan[]
+  krses             Krs[]
+  nilais            Nilai[]
+  khses             Khs[]
+  slipAkademiks     SlipAkademik[]
+
+  @@map("mahasiswa")
+}
+
+model StafProdi {
+  user_id  Int      @id
+  nama     String   @db.VarChar(100)
+  prodi_id Int
+  pengguna Pengguna @relation(fields: [user_id], references: [id])
+  prodi    Prodi    @relation(fields: [prodi_id], references: [id])
+  khses    Khs[]
+
+  @@map("staf_prodi")
+}
+
+model StafKeuangan {
+  user_id       Int            @id
+  nama          String         @db.VarChar(100)
+  pengguna      Pengguna       @relation(fields: [user_id], references: [id])
+  slipKeuangans SlipKeuangan[]
+
+  @@map("staf_keuangan")
+}
+
+model StafAkademik {
+  user_id       Int            @id
+  nama          String         @db.VarChar(100)
+  pengguna      Pengguna       @relation(fields: [user_id], references: [id])
+  slipAkademiks SlipAkademik[]
+
+  @@map("staf_akademik")
+}
+
+model JabatanStruktural {
+  id          Int       @id @default(autoincrement())
+  dosen_id    Int
+  jabatan     String    @db.VarChar(50)
+  fakultas_id Int?
+  prodi_id    Int?
+  tgl_mulai   DateTime? @db.Date
+  tgl_selesai DateTime? @db.Date
+  dosen       Dosen     @relation(fields: [dosen_id], references: [user_id])
+  fakultas    Fakultas? @relation(fields: [fakultas_id], references: [id])
+  prodi       Prodi?    @relation(fields: [prodi_id], references: [id])
+
+  @@map("jabatan_struktural")
+}
+
+model MataKuliah {
+  kode_mk           String             @id @db.VarChar(10)
+  nama              String             @db.VarChar(100)
+  sks               Int
+  wajib_pilihan     String             @db.Char(1) // 'W' | 'P'
+  prodi_pemilik_id  Int
+  created_by        Int
+  updated_by        Int?
+  created_at        DateTime?          @default(now()) @db.Timestamptz()
+  updated_at        DateTime?          @db.Timestamptz()
+  prodiPemilik      Prodi              @relation(fields: [prodi_pemilik_id], references: [id])
+  createdByPengguna Pengguna           @relation("MkCreatedBy", fields: [created_by], references: [id])
+  updatedByPengguna Pengguna?          @relation("MkUpdatedBy", fields: [updated_by], references: [id])
+  kurikulums        Kurikulum[]
+  prasyaratUtama    Prasyarat[]        @relation("MkUtama")
+  prasyaratSyarat   Prasyarat[]        @relation("MkSyarat")
+  kelasPerkuliahan  KelasPerkuliahan[]
+  krsDetails        KrsDetail[]
+  khsDetails        KhsDetail[]
+
+  @@map("mata_kuliah")
+}
+
+model Kurikulum {
+  id             Int        @id @default(autoincrement())
+  prodi_id       Int
+  kode_mk        String     @db.VarChar(10)
+  semester_letak Int
+  tahun_berlaku  Int?
+  prodi          Prodi      @relation(fields: [prodi_id], references: [id])
+  mataKuliah     MataKuliah @relation(fields: [kode_mk], references: [kode_mk])
+
+  @@map("kurikulum")
+}
+
+model Prasyarat {
+  id                Int        @id @default(autoincrement())
+  kode_mk           String     @db.VarChar(10)
+  kode_mk_prasyarat String     @db.VarChar(10)
+  mataKuliah        MataKuliah @relation("MkUtama", fields: [kode_mk], references: [kode_mk])
+  mkPrasyarat       MataKuliah @relation("MkSyarat", fields: [kode_mk_prasyarat], references: [kode_mk])
+
+  @@map("prasyarat")
+}
+
+model KelasPerkuliahan {
+  id                Int             @id @default(autoincrement())
+  kode_mk           String          @db.VarChar(10)
+  tahun_akademik_id Int
+  dosen_pengampu_id Int
+  kapasitas         Int?
+  ruangan           String?         @db.VarChar(20)
+  hari              String?         @db.VarChar(10)
+  jam_mulai         DateTime?       @db.Time()
+  jam_selesai       DateTime?       @db.Time()
+  mataKuliah        MataKuliah      @relation(fields: [kode_mk], references: [kode_mk])
+  tahunAkademik     TahunAkademik   @relation(fields: [tahun_akademik_id], references: [id])
+  dosenPengampu     Dosen           @relation(fields: [dosen_pengampu_id], references: [user_id])
+  bobotPenilaian    BobotPenilaian?
+  krsDetails        KrsDetail[]
+  nilais            Nilai[]
+
+  @@map("kelas_perkuliahan")
+}
+
+model BobotPenilaian {
+  id               Int              @id @default(autoincrement())
+  kelas_id         Int              @unique
+  persen_kehadiran Int?             @default(10)
+  persen_tugas     Int?             @default(20)
+  persen_uts       Int?             @default(30)
+  persen_uas       Int?             @default(40)
+  kelasPerkuliahan KelasPerkuliahan @relation(fields: [kelas_id], references: [id])
+
+  @@map("bobot_penilaian")
+}
+
+model SlipKeuangan {
+  id                Int           @id @default(autoincrement())
+  mahasiswa_id      Int
+  tahun_akademik_id Int
+  staf_keuangan_id  Int?
+  kode_unik         String?       @db.VarChar(20)
+  tgl_dibuat        DateTime      @db.Date
+  status            String?       @default("aktif") @db.VarChar(10)
+  mahasiswa         Mahasiswa     @relation(fields: [mahasiswa_id], references: [user_id])
+  tahunAkademik     TahunAkademik @relation(fields: [tahun_akademik_id], references: [id])
+  stafKeuangan      StafKeuangan? @relation(fields: [staf_keuangan_id], references: [user_id])
+  krs               Krs?
+
+  @@map("slip_keuangan")
+}
+
+model Krs {
+  id                 Int           @id @default(autoincrement())
+  mahasiswa_id       Int
+  tahun_akademik_id  Int
+  slip_keuangan_id   Int?          @unique
+  ipk_sebelumnya     Decimal?      @db.Decimal(4, 2)
+  total_sks_diperoleh Int?
+  sks_direncanakan   Int?
+  status             String?       @default("draft") @db.VarChar(20)
+  tgl_pengisian      DateTime?     @db.Date
+  arsip_fakultas     Boolean?      @default(false)
+  fotokopi_mhs       Boolean?      @default(false)
+  ttd_mhs            DateTime?     @db.Timestamptz()
+  ttd_pa             DateTime?     @db.Timestamptz()
+  ttd_kaprodi        DateTime?     @db.Timestamptz()
+  mahasiswa          Mahasiswa     @relation(fields: [mahasiswa_id], references: [user_id])
+  tahunAkademik      TahunAkademik @relation(fields: [tahun_akademik_id], references: [id])
+  slipKeuangan       SlipKeuangan? @relation(fields: [slip_keuangan_id], references: [id])
+  krsDetails         KrsDetail[]
+  slipAkademik       SlipAkademik?
+
+  @@map("krs")
+}
+
+model KrsDetail {
+  id                 Int               @id @default(autoincrement())
+  krs_id             Int
+  kode_mk            String            @db.VarChar(10)
+  semester_letak     Int
+  status_pengambilan String            @db.Char(1) // 'B', 'U', 'P'
+  sks                Int
+  kelas_id           Int?
+  krs                Krs               @relation(fields: [krs_id], references: [id], onDelete: Cascade)
+  mataKuliah         MataKuliah        @relation(fields: [kode_mk], references: [kode_mk])
+  kelasPerkuliahan   KelasPerkuliahan? @relation(fields: [kelas_id], references: [id])
+
+  @@map("krs_detail")
+}
+
+model Nilai {
+  id               Int              @id @default(autoincrement())
+  kelas_id         Int
+  mahasiswa_id     Int
+  kehadiran        Decimal?         @db.Decimal(5, 2)
+  tugas            Decimal?         @db.Decimal(5, 2)
+  uts              Decimal?         @db.Decimal(5, 2)
+  uas              Decimal?         @db.Decimal(5, 2)
+  nilai_akhir      Decimal?         @db.Decimal(5, 2)
+  huruf_mutu       String?          @db.Char(2)
+  bobot_mutu       Decimal?         @db.Decimal(3, 2)
+  kelasPerkuliahan KelasPerkuliahan @relation(fields: [kelas_id], references: [id])
+  mahasiswa        Mahasiswa        @relation(fields: [mahasiswa_id], references: [user_id])
+
+  @@map("nilai")
+}
+
+model Khs {
+  id                 Int           @id @default(autoincrement())
+  mahasiswa_id       Int
+  tahun_akademik_id  Int
+  ip_semester        Decimal?      @db.Decimal(4, 2)
+  ip_kumulatif       Decimal?      @db.Decimal(4, 2)
+  total_sks_diambil  Int?
+  total_nilai_mutu   Int?
+  max_sks_berikutnya Int?
+  tgl_cetak          DateTime?     @db.Date
+  dekan_id           Int?
+  staf_prodi_id      Int?
+  mahasiswa          Mahasiswa     @relation(fields: [mahasiswa_id], references: [user_id])
+  tahunAkademik      TahunAkademik @relation(fields: [tahun_akademik_id], references: [id])
+  dekan              Dosen?        @relation("Dekan", fields: [dekan_id], references: [user_id])
+  stafProdi          StafProdi?    @relation(fields: [staf_prodi_id], references: [user_id])
+  khsDetails         KhsDetail[]
+
+  @@map("khs")
+}
+
+model KhsDetail {
+  id            Int        @id @default(autoincrement())
+  khs_id        Int
+  no_urut       Int?
+  kode_mk       String     @db.VarChar(10)
+  nama_mk       String?    @db.VarChar(100)
+  sks           Int?
+  status_ambil  String?    @db.Char(1) // 'B', 'U'
+  huruf_mutu    String?    @db.Char(2)
+  nilai_numerik Decimal?   @db.Decimal(3, 2)
+  nilai_akhir   Int?
+  khs           Khs        @relation(fields: [khs_id], references: [id], onDelete: Cascade)
+  mataKuliah    MataKuliah @relation(fields: [kode_mk], references: [kode_mk])
+
+  @@map("khs_detail")
+}
+
+model SlipAkademik {
+  id                Int           @id @default(autoincrement())
+  mahasiswa_id      Int
+  tahun_akademik_id Int
+  krs_id            Int           @unique
+  staf_akademik_id  Int?
+  nomor_slip        String?       @db.VarChar(20)
+  tgl_diterbitkan   DateTime      @db.Date
+  status            String?       @default("aktif") @db.VarChar(10)
+  mahasiswa         Mahasiswa     @relation(fields: [mahasiswa_id], references: [user_id])
+  tahunAkademik     TahunAkademik @relation(fields: [tahun_akademik_id], references: [id])
+  krs               Krs           @relation(fields: [krs_id], references: [id])
+  stafAkademik      StafAkademik? @relation(fields: [staf_akademik_id], references: [user_id])
+
+  @@map("slip_akademik")
+}
+
+model JadwalRegistrasi {
+  id                Int           @id @default(autoincrement())
+  tahun_akademik_id Int
+  tipe              String        @db.VarChar(20) // 'registrasi_akademik','kontrak_krs','slip_keuangan'
+  tgl_buka          DateTime      @db.Timestamptz()
+  tgl_tutup         DateTime      @db.Timestamptz()
+  diubah_oleh       Int?
+  updated_at        DateTime?     @default(now()) @db.Timestamptz()
+  tahunAkademik     TahunAkademik @relation(fields: [tahun_akademik_id], references: [id])
+  pengguna          Pengguna?     @relation(fields: [diubah_oleh], references: [id])
+
+  @@map("jadwal_registrasi")
+}

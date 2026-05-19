@@ -297,6 +297,7 @@ model Nilai {
   mahasiswa        Mahasiswa        @relation(fields: [mahasiswa_id], references: [user_id])
 
   @@map("nilai")
+  @@unique([kelas_id, mahasiswa_id])
 }
 
 model Khs {
